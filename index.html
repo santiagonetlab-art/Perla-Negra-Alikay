@@ -876,7 +876,7 @@
              sufijos distintos: "v2.4-D" y "v2.4-E" se leen igual de un vistazo y
              hacen imposible saber qué versión está corriendo. La fecha es informativa,
              NO identifica la versión. -->
-        <span>v3.4 · 2026-08-12<span id="estado-conexion-pie"></span></span>
+        <span>v3.5 · 2026-08-12<span id="estado-conexion-pie"></span></span>
         <!-- Herramientas de datos: solo admin (destructivas) -->
         <div id="footer-admin-tools" style="display:flex;flex-direction:column;gap:6px">
             <div style="display:flex;gap:4px">
@@ -10875,18 +10875,32 @@ function _aiConstruirContexto() {
     const hoy    = new Date().toISOString().split('T')[0];
     const hace90 = new Date(Date.now() - 90*24*60*60*1000).toISOString().split('T')[0];
 
+    // Toma los N registros MÁS RECIENTES POR FECHA DEL EVENTO (opcionalmente dentro de una
+    // ventana de días). Clave: el cache viene ordenado por id = fecha de REGISTRO, que NO es
+    // la fecha del evento (una cosecha del 5-ago cargada el 11-ago tiene id del 11). Sin
+    // reordenar por fecha, el recorte dejaba fuera cosechas recientes y el asistente "no veía
+    // nada antes del 10-ago". filter() ya devuelve copia, así que el sort NO muta el cache.
+    const _fReg = r => r.fechaISO || r.fecha || '';
+    const _recientes = (col, n, dias) => {
+        const corte = dias ? new Date(Date.now() - dias*864e5).toISOString().split('T')[0] : null;
+        return DB.get(col)
+            .filter(r => !corte || _fReg(r) >= corte)
+            .sort((a, b) => String(_fReg(b)).localeCompare(String(_fReg(a))))   // más reciente por FECHA
+            .slice(0, n);
+    };
+
     const parcelas     = DB.get('parcelas');
-    const cosechas     = DB.get('cosechas').filter(c => (c.fechaISO||c.fecha||'') >= hace90).slice(0, 20);
-    const entregas     = DB.get('entregas').filter(e => (e.fecha||'') >= hace90).slice(0, 20);
-    const poscosecha   = DB.get('poscosecha').filter(p => (p.fecha||'') >= hace90).slice(0, 15);
-    const gastos       = DB.get('gastos').filter(g => (g.fecha||'') >= hace90).slice(0, 20);
-    const labores      = DB.get('labores').filter(l => (l.fecha||'') >= hace90).slice(0, 20);
-    const insumos      = DB.get('insumos').slice(0, 25);
-    const trabajadores = DB.get('trabajadores').slice(0, 20);
-    const observaciones= DB.get('observaciones').slice(0, 10);
-    const tratamientos = DB.get('tratamientos').filter(t => (t.fecha||'') >= hace90).slice(0, 15);
-    const jornadas     = DB.get('jornadas').filter(j => (j.fecha||'') >= hace90).slice(0, 30);
-    const muestreos    = DB.get('muestreos').slice(0, 5);
+    const cosechas     = _recientes('cosechas', 40, 90);
+    const entregas     = _recientes('entregas', 25, 90);
+    const poscosecha   = _recientes('poscosecha', 18, 90);
+    const gastos       = _recientes('gastos', 25, 90);
+    const labores      = _recientes('labores', 25, 90);
+    const insumos      = DB.get('insumos').slice(0, 30);
+    const trabajadores = DB.get('trabajadores').slice(0, 25);
+    const observaciones= _recientes('observaciones', 18, 120);
+    const tratamientos = _recientes('tratamientos', 20, 120);
+    const jornadas     = _recientes('jornadas', 30, 90);
+    const muestreos    = _recientes('muestreos', 10, 120);
 
     // Totales financieros
     const totalCosechaGav     = cosechas.reduce((s,c) => s + (parseInt(c.gavetas)||0), 0);     // producción de campo (gavetas)
@@ -10965,7 +10979,7 @@ function _aiConstruirContexto() {
     // ── COSECHAS ──
     ctx += '\nCOSECHA DE CAMPO últimos 90 días (' + cosechas.length + ' registros) — ' + totalCosechaGav + ' gavetas cosechadas (en finca solo se cuentan gavetas, no se pesa):\n';
     if (!cosechas.length) ctx += '  (sin registros de cosecha de campo)\n';
-    cosechas.slice(0,12).forEach(c => {
+    cosechas.forEach(c => {
         const gav = parseInt(c.gavetas)||0, desGav = parseInt(c.desechoGavetas)||0;
         const envio = Math.max(0, gav - desGav);
         ctx += '  ' + (c.fechaISO||c.fecha||'') + ': ';
@@ -10984,7 +10998,7 @@ function _aiConstruirContexto() {
     const totalEnviado = entregas.reduce((s,e) => s + (parseFloat(e.kg)||0), 0);
     ctx += '\nSALIDAS DE FRUTA últimos 90 días (' + entregas.length + ' guías) — ' + totalEnviado.toFixed(0) + ' kg (Iteranza ' + kgIteranzaAI.toFixed(0) + ', venta directa ' + (totalEnviado-kgIteranzaAI).toFixed(0) + '):\n';
     if (!entregas.length) ctx += '  (sin salidas registradas)\n';
-    entregas.slice(0,12).forEach(e => {
+    entregas.slice(0,20).forEach(e => {
         const det = Array.isArray(e.lotesDetalle) ? e.lotesDetalle : [];
         const lotesTxt = det.length ? det.map(l => l.lote).join('+') : (e.loteHacienda || '?');
         const parcelasTxt = det.length ? [...new Set(det.map(l => l.parcela).filter(Boolean))].join(', ') : (e.parcela||'');
@@ -11004,7 +11018,7 @@ function _aiConstruirContexto() {
     // ── POS-COSECHA (planta / Iteranza) ──
     ctx += '\nPOS-COSECHA / PLANTA últimos 90 días (' + poscosecha.length + ' informes) — ' + totalKgPlanta.toFixed(0) + ' kg recibidos · $' + ingresoIteranzaAI.toFixed(2) + ' facturado por Iteranza:\n';
     if (!poscosecha.length) ctx += '  (sin informes de pos-cosecha)\n';
-    poscosecha.slice(0,12).forEach(p => {
+    poscosecha.forEach(p => {
         const pct = p.pctExport != null ? p.pctExport : ((parseFloat(p.kgRecibidos)||0) > 0 ? Math.round((parseFloat(p.kgExport)||0)/p.kgRecibidos*100) : 0);
         ctx += '  ' + (p.periodo || p.fecha || '') + ': ' + (parseFloat(p.kgRecibidos)||0).toFixed(0) + ' kg recibidos';
         ctx += ', export ' + (parseFloat(p.kgExport)||0).toFixed(0) + ' kg (' + pct + '%)';
@@ -11016,7 +11030,7 @@ function _aiConstruirContexto() {
 
     // ── GASTOS ──
     ctx += '\nGASTOS últimos 90 días (' + gastos.length + ' registros) — Total: $' + totalGastos.toFixed(2) + ':\n';
-    gastos.slice(0,12).forEach(g => {
+    gastos.slice(0,18).forEach(g => {
         ctx += '  ' + (g.fecha||'') + ': ' + (g.categoria||'') + ' — ' + (g.descripcion||'') + ': $' + (g.monto||0);
         if (g.parcela) ctx += ' (' + g.parcela + ')';
         ctx += '\n';
@@ -11024,7 +11038,7 @@ function _aiConstruirContexto() {
 
     // ── LABORES ──
     ctx += '\nLABORES últimos 90 días (' + labores.length + ' registros):\n';
-    labores.slice(0,12).forEach(l => {
+    labores.slice(0,18).forEach(l => {
         ctx += '  ' + (l.fecha||'') + ': ' + (l.tipo||'') + ' en ' + (l.parcela||'?');
         if (l.descripcion) ctx += ' — ' + l.descripcion;
         ctx += ', $' + (l.costo||0) + ', ' + (l.trabajadores||0) + ' trabajadores, estado: ' + (l.estado||'') + '\n';
@@ -11045,7 +11059,7 @@ function _aiConstruirContexto() {
     // ── JORNADAS (mano de obra) ──
     if (jornadas.length) {
         ctx += '\nJORNADAS últimos 90 días (' + jornadas.length + ' registros) — Total pagado: $' + totalJornadas.toFixed(2) + ':\n';
-        jornadas.slice(0,15).forEach(j => {
+        jornadas.slice(0,20).forEach(j => {
             ctx += '  ' + (j.fecha||'') + ': ' + (j.trabajadorNombre||'') + ' — ' + (j.actividad||'') + ', ' + (j.dias||0) + ' días, $' + (j.costo||0);
             if (j.parcela) ctx += ' en ' + j.parcela;
             ctx += '\n';
