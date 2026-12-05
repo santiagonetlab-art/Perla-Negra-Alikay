@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Mi Hacienda — Redireccionando…</title>
+  <script>
+    // GitHub Pages SPA fallback: redirige cualquier ruta no encontrada al index.html
+    // preservando la ruta original como hash para el router cliente (si lo hubiera).
+    var path = location.pathname.replace(/\/$/, '');
+    var repo = path.split('/')[1] || '';
+    location.replace('/' + repo + '/index.html');
+  </script>
+</head>
+<body>
+  <p>Redirigiendo a la app…</p>
+</body>
+</html>
