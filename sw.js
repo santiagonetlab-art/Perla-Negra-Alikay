@@ -51,8 +51,13 @@ self.addEventListener('fetch', (e) => {
   if (e.request.mode === 'navigate') {
     e.respondWith(
       fetch(e.request).then(res => {
-        const copy = res.clone();
-        caches.open(CACHE_VERSION).then(c => c.put('./index.html', copy));
+        // Guardar como copia sin señal solo si es la app y cargó bien
+        // (nunca una página de error ni otro HTML de la carpeta)
+        const esApp = /\/(index\.html)?$/.test(url.pathname);
+        if (res.ok && esApp) {
+          const copy = res.clone();
+          caches.open(CACHE_VERSION).then(c => c.put('./index.html', copy));
+        }
         return res;
       }).catch(() => caches.match('./index.html'))
     );
